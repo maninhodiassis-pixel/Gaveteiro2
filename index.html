@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gaveteiro Smart</title>
+    <style>
+        :root {
+            --verde-tabela: #8cc63f;
+            --borda: #000;
+        }
+
+        body { font-family: Arial, sans-serif; margin: 0; padding: 10px; background-color: #fff; color: #333; }
+
+        /* Cabeçalho conforme layout */
+        .header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; position: relative; }
+        .logo-container { width: 60px; height: 60px; border: 1px solid #ccc; border-radius: 50%; overflow: hidden; }
+        .logo-container img { width: 100%; height: 100%; object-fit: cover; }
+        .title-group { flex-grow: 1; }
+        .title-group h1 { font-size: 18px; margin: 0; text-decoration: underline; color: #003366; }
+        .add-item { text-align: right; font-size: 14px; cursor: pointer; }
+
+        /* Controles de Busca e Deleção */
+        .controls { display: grid; grid-template-columns: auto 1fr; gap: 5px; align-items: center; margin-bottom: 15px; font-size: 13px; }
+        .controls span { text-decoration: underline; color: #000; cursor: pointer; display: flex; align-items: center; gap: 5px; }
+        .controls input { border: 2px solid var(--borda); padding: 2px 5px; width: 90%; }
+
+        /* Tabela Responsiva */
+        .table-container { width: 100%; overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; min-width: 500px; }
+        th { background-color: var(--verde-tabela); border: 1px solid #ccc; padding: 8px; font-size: 12px; cursor: pointer; position: relative; }
+        th span.arrow { font-size: 10px; margin-left: 5px; }
+        td { border: 1px solid #ccc; padding: 8px; text-align: center; vertical-align: middle; }
+        .photo-cell { background-color: #f0f0f0; cursor: pointer; min-width: 60px; height: 40px; }
+        .photo-preview { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; }
+
+        /* Telas Modais (Overlays) */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: white; z-index: 1000; padding: 20px; box-sizing: border-box; overflow-y: auto; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; margin-bottom: 20px; }
+        .btn-close { background: #eee; border: 1px solid #ccc; padding: 5px 15px; cursor: pointer; }
+        
+        /* Grade de Imagens */
+        .image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; margin-top: 15px; }
+        .image-card { position: relative; border: 1px solid #ddd; padding: 5px; text-align: center; }
+        .image-card img { width: 100%; aspect-ratio: 1; object-fit: cover; cursor: pointer; }
+        .btn-del-img { background: rgba(255,0,0,0.7); color: white; border: none; font-size: 10px; position: absolute; top: 5px; right: 5px; cursor: pointer; }
+
+        /* Tela Cheia */
+        #fullscreen { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 2000; justify-content: center; align-items: center; }
+        #fullscreen img { max-width: 95%; max-height: 95%; }
+
+        .footer-nav { margin-top: 20px; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <!-- TELA PRINCIPAL -->
+    <div class="header">
+        <div class="logo-container">
+            <img src="watermarked_img_2208560098046732460.png" alt="Gaveteiro">
+        </div>
+        <div class="title-group">
+            <h1>GAVETEIRO SMART</h1>
+        </div>
+        <div class="add-item" onclick="abrirModalAdd()">Adicionar novo ITEM <strong>+</strong></div>
+    </div>
+
+    <div class="controls">
+        <span onclick="deletarTudo()">🗑️ Deletar Todos itens</span>
+        <div>Pesquisar itens <input type="text" id="searchItem"></div>
+        <span onclick="deletarSelecionados()">🗑️ Deletar Itens Selecionados</span>
+        <div>Pesquisar gavetas <input type="text" id="searchGaveta"></div>
+    </div>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th><input type="checkbox" onclick="toggleSelectAll(this)"></th>
+                    <th onclick="ordenar('nome')">NOME do ITEM <span class="arrow">▲</span></th>
+                    <th>FOTO</th>
+                    <th>VALOR (R$)</th>
+                    <th>QUANTIDADE</th>
+                    <th onclick="ordenar('gaveta')">Nº GAVETA <span class="arrow">▲</span></th>
+                </tr>
+            </thead>
+            <tbody id="tabelaCorpo">
+                <!-- Inserido via JS -->
+            </tbody>
+        </table>
+    </div>
+
+    <div class="footer-nav">
+        <button onclick="mostrarModal('modalLinks')">Configurar Links de Sites</button>
+    </div>
+
+    <!-- MODAL DE IMAGENS -->
+    <div id="modalImagens" class="modal">
+        <div class="modal-header">
+            <h3>Gerenciar Fotos</h3>
+            <button class="btn-close" onclick="fecharModal('modalImagens')">Voltar</button>
+        </div>
+        <input type="file" id="inputCamera" accept="image/*" capture="camera" style="display:none" onchange="processarFoto(this)">
+        <button onclick="document.getElementById('inputCamera').click()" style="padding: 10px; width: 100%;">📸 Adicionar da Câmera ou Galeria</button>
+        <div id="gridImagens" class="image-grid"></div>
+    </div>
+
+    <!-- MODAL DE LINKS -->
+    <div id="modalLinks" class="modal">
+        <div class="modal-header">
+            <h3>Links de Sites</h3>
+            <button class="btn-close" onclick="fecharModal('modalLinks')">Fechar</button>
+        </div>
+        <input type="text" id="linkInput" placeholder="http://..." style="width:70%; padding:8px;">
+        <button onclick="adicionarLink()" style="padding:8px;">Adicionar</button>
+        <ul id="listaLinks" style="margin-top:20px;"></ul>
+    </div>
+
+    <!-- TELA CHEIA -->
+    <div id="fullscreen" onclick="this.style.display='none'">
+        <img id="imgFull" src="">
+    </div>
+
+    <script>
+        let itens = [
+            { id: 1, nome: 'Chave Philips', fotos: [], valor: '15,00', qtd: 2, gaveta: '05' },
+            { id: 2, nome: 'Alicate', fotos: [], valor: '35,00', qtd: 1, gaveta: '02' }
+        ];
+        let itemAtualId = null;
+
+        function renderizarTabela() {
+            const corpo = document.getElementById('tabelaCorpo');
+            corpo.innerHTML = '';
+            itens.forEach(item => {
+                const row = `
+                    <tr>
+                        <td><input type="checkbox" class="select-item" data-id="${item.id}"></td>
+                        <td>${item.nome}</td>
+                        <td class="photo-cell" onclick="abrirGerenciadorImagens(${item.id})">
+                            ${item.fotos.length > 0 ? `<img src="${item.fotos[0]}" class="photo-preview">` : 'Add+'}
+                        </td>
+                        <td>${item.valor}</td>
+                        <td>${item.qtd}</td>
+                        <td>${item.gaveta}</td>
+                    </tr>
+                `;
+                corpo.innerHTML += row;
+            });
+        }
+
+        // ORDENAÇÃO
+        function ordenar(campo) {
+            itens.sort((a, b) => {
+                let valA = campo === 'nome' ? a.nome.toLowerCase() : parseInt(a.gaveta);
+                let valB = campo === 'nome' ? b.nome.toLowerCase() : parseInt(b.gaveta);
+                return valA > valB ? 1 : -1;
+            });
+            renderizarTabela();
+        }
+
+        // GERENCIAMENTO DE IMAGENS
+        function abrirGerenciadorImagens(id) {
+            itemAtualId = id;
+            const item = itens.find(i => i.id === id);
+            const grid = document.getElementById('gridImagens');
+            grid.innerHTML = '';
+            
+            item.fotos.forEach((foto, index) => {
+                grid.innerHTML += `
+                    <div class="image-card">
+                        <img src="${foto}" onclick="verFullScreen('${foto}')">
+                        <button class="btn-del-img" onclick="deletarImagem(${index})">X</button>
+                    </div>
+                `;
+            });
+            mostrarModal('modalImagens');
+        }
+
+        function processarFoto(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const item = itens.find(i => i.id === itemAtualId);
+                    item.fotos.push(e.target.result);
+                    abrirGerenciadorImagens(itemAtualId);
+                    renderizarTabela();
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        function deletarImagem(index) {
+            if (confirm("Deseja realmente deletar esta imagem?")) {
+                const item = itens.find(i => i.id === itemAtualId);
+                item.fotos.splice(index, 1);
+                abrirGerenciadorImagens(itemAtualId);
+                renderizarTabela();
+            }
+        }
+
+        function verFullScreen(src) {
+            document.getElementById('imgFull').src = src;
+            document.getElementById('fullscreen').style.display = 'flex';
+        }
+
+        // DELEÇÃO COM CONFIRMAÇÃO
+        function deletarTudo() {
+            if (confirm("ATENÇÃO: Deseja deletar TODOS os itens da lista?")) {
+                itens = [];
+                renderizarTabela();
+            }
+        }
+
+        function deletarSelecionados() {
+            const selecionados = document.querySelectorAll('.select-item:checked');
+            if (selecionados.length === 0) return alert("Nenhum item selecionado.");
+            
+            if (confirm(`Deseja deletar os ${selecionados.length} itens selecionados?`)) {
+                const idsParaRemover = Array.from(selecionados).map(cb => parseInt(cb.dataset.id));
+                itens = itens.filter(item => !idsParaRemover.includes(item.id));
+                renderizarTabela();
+            }
+        }
+
+        // AUXILIARES
+        function mostrarModal(id) { document.getElementById(id).style.display = 'block'; }
+        function fecharModal(id) { document.getElementById(id).style.display = 'none'; }
+        function toggleSelectAll(master) {
+            document.querySelectorAll('.select-item').forEach(cb => cb.checked = master.checked);
+        }
+
+        window.onload = renderizarTabela;
+    </script>
+</body>
+</html>
